@@ -290,7 +290,7 @@ function renderCharts() {
       const items = R.kind === 'point' ? [...(R.series[id][name] || new Map())].map(([t, o]) => ({ t, v: o.v })) : (R.series[id][name] || []);
       datasets.push({ label: S.by[id].name + (R.kind === 'point' ? ' (measured)' : ''), data: items.map(it => ({ x: it.t, y: it.v })), borderColor: PALETTE[i % 12], backgroundColor: PALETTE[i % 12], borderWidth: R.kind === 'point' ? 1.2 : 1.8, pointRadius: isDir ? 2.5 : (items.length > 400 ? 0 : 2), showLine: !isDir, spanGaps: false, borderDash: R.kind === 'point' ? [4, 2] : [] });
     });
-    if (R.kind === 'point') datasets.push({ label: 'Interpolated estimate', data: R.est.map(r => ({ x: r.t, y: r.vars[name] ? r.vars[name].v : null })), borderColor: '#e8731a', backgroundColor: '#e8731a', borderWidth: 3, pointRadius: isDir ? 3.5 : 0, showLine: !isDir, spanGaps: false, order: -1 });
+    if (R.kind === 'point') datasets.push({ label: 'Interpolated estimate', data: R.est.map(r => ({ x: r.t, y: r.vars[name] && r.vars[name].v !== null ? C.round(r.vars[name].v, C.decOf(name)) : null })), borderColor: '#e8731a', backgroundColor: '#e8731a', borderWidth: 3, pointRadius: isDir ? 3.5 : 0, showLine: !isDir, spanGaps: false, order: -1 });
     const ch = new Chart(box.querySelector('canvas'), { type: 'line', data: { datasets }, plugins: [vline], options: {
       animation: false, responsive: true, maintainAspectRatio: false, parsing: false, interaction: { mode: 'nearest', axis: 'x', intersect: false },
       plugins: { legend: { display: ids.length < 9, labels: { boxWidth: 10, font: { size: 11 } } }, tooltip: { callbacks: { title: i => C.ilString(i[0].parsed.x) + ' Israel', label: c => `${c.dataset.label}: ${c.parsed.y === null ? '–' : c.parsed.y}` } } },
