@@ -1,0 +1,5 @@
+name = "ims-proxy"
+main = "src/index.js"
+compatibility_date = "2025-01-01"
+# Secret (never in this file): npx wrangler secret put IMS_TOKEN
+

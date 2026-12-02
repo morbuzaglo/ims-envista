@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>IMS Data Explorer</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%231c4e80'/%3E%3Cpath d='M6 20c4-8 8 4 12-4s6-2 8-6' fill='none' stroke='%23fff' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.22.0/dist/maplibre-gl.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>IMS Data Explorer</h1>
+  <nav id="modes">
+    <button data-mode="stations" class="on">Station observations</button>
+    <button data-mode="point">Coordinate estimate</button>
+  </nav>
+  <span id="net" class="muted">loading stations…</span>
+</header>
+
+<main>
+  <aside id="side">
+    <section class="card" id="timeCard">
+      <h2>Time <small id="tzNote">Israel local time</small></h2>
+      <div class="row2"><label>From<input type="datetime-local" id="tFrom" step="600"></label><label>To (inclusive)<input type="datetime-local" id="tTo" step="600"></label></div>
+      <div class="chips" id="presets">
+        <button data-p="24h">Last 24 h</button><button data-p="night">Last night 20:00–05:00</button><button data-p="yday">Yesterday</button><button data-p="today">Today so far</button>
+      </div>
+      <label>Interval<select id="interval"></select></label>
+      <p class="hint" id="intervalHint"></p>
+    </section>
+
+    <section class="card" id="varCard"><h2>Variables</h2><div id="vars" class="chips check"></div><p class="hint" id="varHint"></p></section>
+
+    <section class="card" id="stationsBox">
+      <h2>Stations <small id="selCount"></small></h2>
+      <input type="search" id="q" placeholder="Search name or ID…">
+      <div class="chips" id="stFilter"><label><input type="checkbox" id="fActive" checked> active only</label><label><input type="checkbox" id="f10" checked> 10-min only</label></div>
+      <ul id="stList"></ul>
+      <button class="link" id="clearSel">Clear selection</button>
+    </section>
+
+    <section class="card" id="pointBox" hidden>
+      <h2>Coordinates</h2>
+      <input type="text" id="coord" placeholder="31.35062, 35.013926" inputmode="decimal">
+      <p class="hint">Paste “lat, lon” or click the map.</p>
+      <h2>Contributing stations</h2>
+      <div class="seg" id="selMode">
+        <label><input type="radio" name="sm" value="auto" checked> Automatic<small>3 nearest eligible, within 40 km</small></label>
+        <label><input type="radio" name="sm" value="count"> Automatic, N stations <input type="number" id="nCount" value="3" min="1" max="12"></label>
+        <label><input type="radio" name="sm" value="manual"> Manual<small>pick stations in the list or on the map</small></label>
+      </div>
+      <div class="row2"><label>IDW power<input type="number" id="power" value="2" min="0.5" max="6" step="0.5"></label><label>Min. stations<input type="number" id="minSt" value="2" min="1" max="12"></label></div>
+      <label>Calm threshold (m/s)<input type="number" id="calm" value="0.2" min="0" max="2" step="0.1"></label>
+      <p class="hint">Eligible = active, 10-minute station that has every selected variable configured.</p>
+    </section>
+
+    <button id="run" class="primary">Load data</button>
+    <div id="progress" hidden><div class="bar"><i id="barfill"></i></div><span id="progTxt"></span></div>
+  </aside>
+
+  <section id="mapWrap"><div id="map"></div><div id="mapNote"></div></section>
+
+  <section id="results">
+    <div id="tabs">
+      <button data-t="charts" class="on">Charts</button><button data-t="table">Table</button><button data-t="coverage">Coverage</button><button data-t="method">Method &amp; reliability</button>
+      <span class="spacer"></span>
+      <button id="exCsv" disabled>CSV</button><button id="exXlsx" disabled>Excel</button>
+    </div>
+    <div id="empty" class="empty">Pick stations (or a coordinate), choose the time range, then press <b>Load data</b>.</div>
+    <div class="tab on" id="tab-charts"></div>
+    <div class="tab" id="tab-table"></div>
+    <div class="tab" id="tab-coverage"></div>
+    <div class="tab" id="tab-method"></div>
+  </section>
+</main>
+<div id="toast"></div>
+
+<script src="https://unpkg.com/maplibre-gl@5.22.0/dist/maplibre-gl.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="config.js"></script>
+<script type="module" src="app.js"></script>
+</body>
+</html>
