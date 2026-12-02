@@ -32,4 +32,8 @@ w = wind([3, 90], [3, 270]); ok(w.WD.v === null && /calm\/variable/.test(w.WD.no
 w = wind([0, 123], [0, 200]); ok(w.WD.v === null && near(w.WS.v, 0), 'calm everywhere: no direction');
 const wm = c.estimate([st(1, 'A', 5), st(2, 'B', 5)], { 1: { WS: mk([[t0, 4]]), WD: mk([[t0, 180]]) }, 2: { WS: mk([[t0, 0]]), WD: mk([[t0, null]]) } }, [t0], ['WS', 'WD'], { minStations: 2, calm: 0.2 })[0].vars;
 ok(near(wm.WD.v, 180) && /calm station/.test(wm.WD.notes) && near(wm.WD.consistency, 1) && near(wm.WD.vecSpeed, 2), 'calm station without direction counts as zero wind (no invented direction): vector speed 2 = 0.5*4');
+const g = c.coordsFromUrl('https://www.google.com/maps?q=31.7779216,35.1056780&entry=gps');
+ok(g && near(g.lat, 31.7779216) && near(g.lon, 35.105678), 'Google Maps ?q=lat,lon link');
+const g2 = c.coordsFromUrl('https://www.google.com/maps/place/X/@31.5,35.0,15z/data=!3d31.7779!4d35.1056'); ok(g2 && near(g2.lat, 31.7779) && near(g2.lon, 35.1056), 'place link: pin (!3d!4d) wins over map centre');
+ok(c.isMapsUrl('https://maps.app.goo.gl/abc?g_st=ic') && !c.isMapsUrl('https://evil.example/maps'), 'maps link detection');
 console.log(fails ? fails + ' FAILED' : 'ALL PASSED'); process.exit(fails ? 1 : 0);

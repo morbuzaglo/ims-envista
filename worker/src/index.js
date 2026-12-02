@@ -4,6 +4,26 @@ const UP = 'https://api.ims.gov.il/v1/envista/';
 const ORIGINS = ['https://morbuzaglo.github.io', 'http://localhost:8765', 'http://127.0.0.1:8765'];
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const MAX_DAYS = 32;
+const MAPS_HOSTS = /^(maps\.app\.goo\.gl|goo\.gl|maps\.google\.[a-z.]+|(www\.)?google\.[a-z.]+)$/;
+function coords(u) {
+  let s = u; try { s = decodeURIComponent(u); } catch (_) { }
+  for (const re of [/!3d(-?\d+(?:\.\d+)?)!4d(-?\d+(?:\.\d+)?)/, /[?&](?:q|ll|query|destination|center)=(-?\d+(?:\.\d+)?)[,+ ]\s*(-?\d+(?:\.\d+)?)/, /@(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/]) {
+    const m = re.exec(s); if (m && Math.abs(+m[1]) <= 90 && Math.abs(+m[2]) <= 180) return { lat: +m[1], lon: +m[2] };
+  }
+  return null;
+}
+// follow a Google Maps short link by hand (<=5 hops, every hop must stay on a Google Maps host) and read the coordinates from the final URL
+async function resolveMaps(input) {
+  let u; try { u = new URL(input); } catch (_) { return { status: 400, error: 'not a valid URL' }; }
+  for (let hop = 0; hop < 6; hop++) {
+    if (u.protocol !== 'https:' || !MAPS_HOSTS.test(u.hostname)) return { status: 400, error: 'only Google Maps links are supported' };
+    const c = coords(u.href); if (c) return { status: 200, ...c };
+    let r; try { r = await fetch(u.href, { redirect: 'manual', headers: { 'User-Agent': 'Mozilla/5.0 (compatible; ims-explorer)' }, signal: AbortSignal.timeout(10000) }); } catch (_) { return { status: 502, error: 'could not open the link' }; }
+    const loc = r.headers.get('Location'); if (!(r.status >= 300 && r.status < 400 && loc)) break;
+    try { u = new URL(loc, u); } catch (_) { break; }
+  }
+  return { status: 422, error: 'no coordinates found in this link (place links without a pin position are not supported)' };
+}
 
 const json = (obj, status, extra) => new Response(JSON.stringify(obj), { status, headers: Object.assign({ 'Content-Type': 'application/json; charset=utf-8' }, extra) });
 const dayNum = s => Date.UTC(+s.slice(0, 4), +s.slice(5, 7) - 1, +s.slice(8, 10)) / 86400000;
@@ -17,7 +37,7 @@ async function upstream(path, env, ttl) {
         signal: AbortSignal.timeout(25000),
         cf: { cacheEverything: true, cacheTtlByStatus: { '200-299': ttl, '300-599': 0 } },
       });
-      if (r.ok) return { ok: true, body: await r.text(), attempts: attempt };
+      if (r.ok) { const body = (await r.text()).trim(); return { ok: true, body: body || '{"data":[]}', empty: !body, attempts: attempt }; }   // IMS answers 200 + empty body when there is no data (e.g. future dates)
       last = 'HTTP ' + r.status;
       if (r.status === 401 || r.status === 403) return { ok: false, status: 502, error: 'IMS rejected the proxy credentials', attempts: attempt };
       if (r.status === 404) return { ok: false, status: 404, error: 'IMS: not found', attempts: attempt };
@@ -31,12 +51,13 @@ export default {
   async fetch(req, env) {
     const url = new URL(req.url), origin = req.headers.get('Origin') || '';
     const cors = { 'Access-Control-Allow-Origin': ORIGINS.includes(origin) ? origin : ORIGINS[0], 'Vary': 'Origin',
-      'Access-Control-Allow-Methods': 'GET, OPTIONS', 'Access-Control-Max-Age': '86400', 'Access-Control-Expose-Headers': 'X-Attempts' };
+      'Access-Control-Allow-Methods': 'GET, OPTIONS', 'Access-Control-Max-Age': '86400', 'Access-Control-Expose-Headers': 'X-Attempts, X-Ims-Empty' };
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
     if (req.method !== 'GET') return json({ error: 'method not allowed' }, 405, cors);
     if (origin && !ORIGINS.includes(origin)) return json({ error: 'origin not allowed' }, 403, cors);
     const p = url.pathname.replace(/\/+$/, '');
 
+    if (p === '/api/resolve') { const { status, ...body } = await resolveMaps(url.searchParams.get('url') || ''); return json(body, status, cors); }
     if (p === '/api/health') return json({ ok: true, tokenConfigured: !!env.IMS_TOKEN }, 200, cors);
     if (!env.IMS_TOKEN) return json({ error: 'proxy not configured' }, 500, cors);
 
@@ -54,6 +75,6 @@ export default {
     }
     const r = await upstream(path, env, ttl);
     if (!r.ok) return json({ error: r.error, attempts: r.attempts }, r.status, Object.assign({ 'X-Attempts': String(r.attempts) }, cors));
-    return new Response(r.body, { status: 200, headers: Object.assign({ 'Content-Type': 'application/json; charset=utf-8', 'X-Attempts': String(r.attempts), 'Cache-Control': 'public, max-age=60' }, cors) });
+    return new Response(r.body, { status: 200, headers: Object.assign({ 'Content-Type': 'application/json; charset=utf-8', 'X-Attempts': String(r.attempts), 'X-Ims-Empty': r.empty ? '1' : '0', 'Cache-Control': 'public, max-age=60' }, cors) });
   },
 };

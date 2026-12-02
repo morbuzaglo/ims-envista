@@ -163,8 +163,9 @@ async function fetchChunk(id, ch, log) {
     const r = await fetch(`${PROXY}/api/data/${id}?from=${ch.from}&to=${ch.to}`);
     const att = +r.headers.get('X-Attempts') || 1;
     if (!r.ok) { const j = await r.json().catch(() => ({})); log.push({ id, ...ch, ok: false, attempts: att, status: r.status, error: j.error || ('HTTP ' + r.status), ms: Math.round(performance.now() - t0) }); return null; }
-    const obs = C.parseData(await r.json()); S.cache.set(key, obs);
-    log.push({ id, ...ch, ok: true, attempts: att, status: 200, ms: Math.round(performance.now() - t0) }); return obs;
+    let j; try { j = await r.json(); } catch (_) { log.push({ id, ...ch, ok: false, attempts: att, status: r.status, error: 'IMS returned an unreadable response', ms: Math.round(performance.now() - t0) }); return null; }
+    const obs = C.parseData(j); S.cache.set(key, obs);
+    log.push({ id, ...ch, ok: true, attempts: att, status: 200, empty: r.headers.get('X-Ims-Empty') === '1', ms: Math.round(performance.now() - t0) }); return obs;
   } catch (e) { log.push({ id, ...ch, ok: false, attempts: 0, status: 0, error: 'network error (' + e.message + ')', ms: Math.round(performance.now() - t0) }); return null; }
 }
 async function fetchAll(ids, chunks, progress) {
@@ -192,6 +193,7 @@ async function run() {
     ids = S.contrib.map(c => c.id); need = [...new Set([...vars, ...(vars.includes('WD') ? ['WS'] : [])])];
   }
   $('#run').disabled = true; $('#progress').hidden = false; clearResult();
+  if (end > Date.now()) toast('The range reaches into the future: IMS has no data after now, so those times will show as missing.', 7000);
   const chunks = C.planChunks(start, end);
   try {
     const got = await fetchAll(ids, chunks, (d, n) => { $('#barfill').style.width = (100 * d / n) + '%'; $('#progTxt').textContent = `Downloading ${d}/${n} requests…`; });
@@ -322,7 +324,7 @@ function renderCoverage() {
   const R = S.result, el = $('#tab-coverage'), ids = R.kind === 'point' ? R.contrib.map(c => c.id) : R.x.ids, log = R.x.got.log, failed = log.filter(x => !x.ok), wanted = new Set(R.kind === 'point' ? R.x.need : R.x.vars);
   let h = `<h3 class="sec" style="margin-top:0">Failed requests ${failed.length ? `<span class="pill bad">${failed.length}</span>` : '<span class="pill ok">none</span>'}</h3>`;
   if (failed.length) h += `<table><thead><tr><th class="l">Station</th><th class="l">From</th><th class="l">To (excl.)</th><th>HTTP</th><th>Attempts</th><th class="l">Error</th></tr></thead><tbody>${failed.map(f => `<tr class="bad"><td class="l">${esc(S.by[f.id].name)} (${f.id})</td><td class="l">${f.from}</td><td class="l">${f.to}</td><td>${f.status || '–'}</td><td>${f.attempts}</td><td class="l">${esc(f.error)}</td></tr>`).join('')}</tbody></table><p class="hint">Missing data below may be caused by these failed requests rather than by the station. Press “Load data” again to retry.</p>`;
-  h += `<p class="hint">${log.length} request(s): ${log.filter(x => x.ok).length} ok${log.some(x => x.note) ? ' (some from this session’s cache)' : ''}. Coverage is measured on each station’s native time grid inside the selected range (${C.ilString(R.x.start)} – ${C.ilString(R.x.end)}).</p>`;
+  h += `<p class="hint">${log.length} request(s): ${log.filter(x => x.ok).length} ok${log.some(x => x.note) ? ' (some from this session’s cache)' : ''}${log.some(x => x.empty) ? `; ${log.filter(x => x.empty).length} returned no data at all (IMS answered with an empty body, typical for future dates)` : ''}. Coverage is measured on each station’s native time grid inside the selected range (${C.ilString(R.x.start)} – ${C.ilString(R.x.end)}).</p>`;
   for (const id of ids) {
     const st = S.by[id], rows = R.cov[id].filter(r => wanted.has(r.name) || (!r.configured && r.reported));
     const stFailed = failed.filter(f => f.id === id).length;
@@ -399,7 +401,15 @@ async function init() {
   $('#tFrom').onchange = $('#tTo').onchange = () => { updateTzNote(); clearResult(); };
   $('#interval').onchange = clearResult; $('#q').oninput = $('#fActive').onchange = $('#f10').onchange = renderList;
   $('#clearSel').onclick = () => { S.sel.clear(); clearResult(); renderList(); renderVars(); if (S.mode === 'point') refreshContrib(); drawMap(); };
-  $('#coord').onchange = e => { const c = parseCoord(e.target.value); if (!c) return toast('Could not read the coordinates. Use “lat, lon”.'); map._fitted = false; setPoint(c.lat, c.lon); fitTo([[c.lon, c.lat]]); };
+  $('#coord').onchange = async e => {
+    const v = e.target.value.trim(); let c = null;
+    if (C.isMapsUrl(v)) {
+      c = C.coordsFromUrl(v);
+      if (!c) { try { toast('Reading the Google Maps link…', 8000); const r = await fetch(PROXY + '/api/resolve?url=' + encodeURIComponent(v)), j = await r.json(); if (!r.ok) throw new Error(j.error || r.status); c = { lat: j.lat, lon: j.lon }; toast(`Link resolved to ${j.lat}, ${j.lon}`); } catch (err) { return toast('Could not use the link: ' + err.message, 7000); } }
+    } else c = parseCoord(v);
+    if (!c) return toast('Could not read the coordinates. Use “lat, lon” or a Google Maps link.');
+    map._fitted = false; setPoint(c.lat, c.lon); fitTo([[c.lon, c.lat]]);
+  };
   $$('input[name=sm]').forEach(r => r.onchange = () => { clearResult(); refreshContrib(); });
   $('#nCount').onchange = $('#power').onchange = () => { clearResult(); refreshContrib(); };
   $('#run').onclick = run; $('#exCsv').onclick = exportCsv; $('#exXlsx').onclick = exportXlsx;

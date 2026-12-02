@@ -187,3 +187,13 @@ export function estimate(contrib, series, times, wantVars, opts) {
   }
   return rows;
 }
+
+/* ---------------- Google Maps links ---------------- */
+/** coordinates inside a (long) Google Maps URL: !3d..!4d (the place pin) > q/ll/query/destination=lat,lon > @lat,lon (map centre) */
+export function coordsFromUrl(u) {
+  let s = String(u); try { s = decodeURIComponent(s); } catch (_) { }
+  const pats = [/!3d(-?\d+(?:\.\d+)?)!4d(-?\d+(?:\.\d+)?)/, /[?&](?:q|ll|query|destination|center)=(-?\d+(?:\.\d+)?)[,+ ]\s*(-?\d+(?:\.\d+)?)/, /@(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/];
+  for (const re of pats) { const m = re.exec(s); if (m) { const lat = +m[1], lon = +m[2]; if (Math.abs(lat) <= 90 && Math.abs(lon) <= 180) return { lat, lon }; } }
+  return null;
+}
+export const isMapsUrl = s => /^\s*https?:\/\/(maps\.app\.goo\.gl|goo\.gl\/maps|(www\.|maps\.)?google\.[a-z.]+\/maps|maps\.google\.[a-z.]+)/i.test(s);
